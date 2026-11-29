@@ -40,7 +40,7 @@ class IntegerScaling(Enum):
         """
         if sample_format.is_floating_point:
             return 1
-        power_of_two = 1 << (sample_format.bit_depth - 1)
+        power_of_two: int = 1 << (sample_format.bit_depth - 1)
         match self:
             case IntegerScaling.POWER_OF_TWO:
                 return power_of_two

@@ -27,5 +27,5 @@ class NumpyContainerRegistration(ContainerRegistration):
                 f"Expected a NumPy array, got {type(samples).__name__}"
             )
         # The container validates the data type, which the array type leaves open.
-        array = cast("NumpySamples", samples)
+        array: NumpySamples = cast("NumpySamples", samples)
         return NumpyAudioContainer.from_layout(array, sample_rate, layout)

@@ -47,8 +47,8 @@ class TimeRounding(Enum):
         """
         if not math.isfinite(seconds):
             raise ValueError(f"seconds must be finite, got {seconds}")
-        position = seconds * sample_rate
-        nearest = round(position)
+        position: float = seconds * sample_rate
+        nearest: int = round(position)
         if abs(position - nearest) <= 1e-6:
             return nearest
         match self:

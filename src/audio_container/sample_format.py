@@ -147,6 +147,8 @@ class SampleFormat(Enum):
         """
         Return the format of a NumPy data type.
 
+        The byte order is ignored, so big-endian ``>i2`` is `INT16` too.
+
         Parameters
         ----------
         dtype : np.dtype[np.generic]
@@ -162,8 +164,9 @@ class SampleFormat(Enum):
         UnsupportedSampleFormatError
             If no format has this data type.
         """
+        native_dtype: np.dtype[np.generic] = dtype.newbyteorder("=")
         for sample_format in cls:
-            if sample_format.numpy_dtype == dtype:
+            if sample_format.numpy_dtype == native_dtype:
                 return sample_format
         raise UnsupportedSampleFormatError(
             f"Unsupported sample data type {dtype}; "

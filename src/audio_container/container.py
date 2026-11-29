@@ -60,6 +60,8 @@ class AudioContainer[SamplesT](ABC):
 
         Raises
         ------
+        TypeError
+            If `sample_rate` is not an `int`.
         ValueError
             If `sample_rate` is not positive.
         AudioShapeError
@@ -67,9 +69,8 @@ class AudioContainer[SamplesT](ABC):
         UnsupportedSampleFormatError
             If no `SampleFormat` has the data type of `samples`.
         """
-        if self.sample_rate < 1:
-            raise ValueError(f"sample_rate must be at least 1, got {self.sample_rate}")
-        dimension_count = self._dimension_count(self.samples)
+        self._validate_sample_rate(self.sample_rate)
+        dimension_count: int = self._dimension_count(self.samples)
         if dimension_count != 2:
             raise AudioShapeError(
                 f"samples must be 2-D (channels, samples), got {dimension_count} dimensions"
@@ -77,7 +78,7 @@ class AudioContainer[SamplesT](ABC):
         if self.channel_count < 1:
             raise AudioShapeError("samples must have at least one channel")
         # Looking up the format validates the data type.
-        _ = self.sample_format
+        _: SampleFormat = self.sample_format
 
     @classmethod
     def from_layout(cls, samples: SamplesT, sample_rate: int, layout: SampleLayout) -> Self:
@@ -103,17 +104,20 @@ class AudioContainer[SamplesT](ABC):
         AudioShapeError
             If `samples` does not have the dimensions of `layout`, or has no
             channels.
+        TypeError
+            If `sample_rate` is not an `int`.
         ValueError
             If `sample_rate` is not positive.
         UnsupportedSampleFormatError
             If no `SampleFormat` has the data type of `samples`.
         """
-        dimension_count = cls._dimension_count(samples)
+        dimension_count: int = cls._dimension_count(samples)
         if dimension_count != layout.dimension_count:
             raise AudioShapeError(
                 f"{layout.value} samples must have {layout.dimension_count} dimension(s), "
                 + f"got {dimension_count}"
             )
+        channel_first: SamplesT
         match layout:
             case SampleLayout.CHANNEL_FIRST:
                 channel_first = samples
@@ -144,12 +148,19 @@ class AudioContainer[SamplesT](ABC):
         ValueError
             If `containers` is empty.
         IncompatibleAudioError
-            If the containers differ in sample rate, channel count or sample
-            format, or tensors lie on different devices.
+            If a container is not an instance of this class, or the
+            containers differ in sample rate, channel count or sample format,
+            or tensors lie on different devices.
         """
-        if not containers:
+        if len(containers) == 0:
             raise ValueError("containers must not be empty")
-        first = containers[0]
+        for index, container in enumerate(containers):
+            if not isinstance(container, cls):
+                raise IncompatibleAudioError(
+                    f"containers[{index}] is a {type(container).__name__}, "
+                    + f"not a {cls.__name__}; convert it with to_numpy or to_tensor first"
+                )
+        first: Self = containers[0]
         for index, container in enumerate(containers[1:], start=1):
             for name, expected, actual in (
                 ("sample_rate", first.sample_rate, container.sample_rate),
@@ -299,7 +310,7 @@ class AudioContainer[SamplesT](ABC):
             If floating-point samples outside ``[-1, 1]`` are converted to
             integer PCM under `OutOfRangePolicy.RAISE`.
         """
-        source_format = self.sample_format
+        source_format: SampleFormat = self.sample_format
         if sample_format is source_format:
             return self
         if source_format.is_floating_point and not sample_format.is_floating_point:
@@ -309,7 +320,7 @@ class AudioContainer[SamplesT](ABC):
                     + sample_format.value
                 )
             if options.out_of_range is OutOfRangePolicy.RAISE:
-                peak_amplitude = self._peak_amplitude()
+                peak_amplitude: float = self._peak_amplitude()
                 if peak_amplitude > 1.0:
                     raise SampleOverflowError(
                         f"Samples reach amplitude {peak_amplitude}, outside [-1, 1]"
@@ -433,9 +444,9 @@ class AudioContainer[SamplesT](ABC):
             raise ValueError(
                 f"constant_value applies only to PaddingMode.CONSTANT, got {mode.name}"
             )
-        sample_format = self.sample_format
+        sample_format: SampleFormat = self.sample_format
         if sample_format.is_floating_point:
-            maximum = sample_format.floating_point_maximum
+            maximum: float = sample_format.floating_point_maximum
             # The comparison also rejects NaN.
             if not -maximum <= constant_value <= maximum:
                 raise ValueError(
@@ -486,6 +497,7 @@ class AudioContainer[SamplesT](ABC):
             If a weight is not finite.
         """
         self._require_floating_point("downmix_to_mono")
+        channel_weights: list[float]
         if weights is None:
             if self.channel_count == 1:
                 return self
@@ -522,9 +534,9 @@ class AudioContainer[SamplesT](ABC):
         ChannelIndexError
             If an index is not within ``[0, channel_count)``.
         """
-        if not channel_indices:
+        if len(channel_indices) == 0:
             raise ValueError("channel_indices must not be empty")
-        invalid_indices = [
+        invalid_indices: list[int] = [
             index for index in channel_indices if not 0 <= index < self.channel_count
         ]
         if invalid_indices:
@@ -588,18 +600,19 @@ class AudioContainer[SamplesT](ABC):
 
         Raises
         ------
+        TypeError
+            If `sample_rate` is not an `int`.
         ValueError
             If `sample_rate` is not positive.
         UnsupportedSampleFormatError
             If the samples are integer PCM; convert them with
             `to_sample_format` first.
         """
-        if sample_rate < 1:
-            raise ValueError(f"sample_rate must be at least 1, got {sample_rate}")
+        self._validate_sample_rate(sample_rate)
         self._require_floating_point("resample")
         if sample_rate == self.sample_rate:
             return self
-        divisor = math.gcd(sample_rate, self.sample_rate)
+        divisor: int = math.gcd(sample_rate, self.sample_rate)
         return replace(
             self,
             samples=self._resample(sample_rate // divisor, self.sample_rate // divisor, resampler),
@@ -650,19 +663,28 @@ class AudioContainer[SamplesT](ABC):
     def _converted_samples(
         self, sample_format: SampleFormat, integer_scaling: IntegerScaling
     ) -> SamplesT:
-        source_format = self.sample_format
+        source_format: SampleFormat = self.sample_format
         if source_format.is_floating_point and sample_format.is_floating_point:
             return self._cast(sample_format)
-        source_full_scale = integer_scaling.full_scale(source_format)
-        target_full_scale = integer_scaling.full_scale(sample_format)
+        source_full_scale: int = integer_scaling.full_scale(source_format)
+        target_full_scale: int = integer_scaling.full_scale(sample_format)
         if sample_format.is_floating_point:
             return self._dequantize(sample_format, source_full_scale)
         if source_format.is_floating_point:
             return self._quantize(sample_format, target_full_scale)
-        divisor = math.gcd(target_full_scale, source_full_scale)
+        divisor: int = math.gcd(target_full_scale, source_full_scale)
         return self._requantize(
             sample_format, target_full_scale // divisor, source_full_scale // divisor
         )
+
+    @staticmethod
+    def _validate_sample_rate(sample_rate: int) -> None:
+        # The exact type check also rejects bool, and a float rate would only fail later in
+        # math.gcd.
+        if type(sample_rate) is not int:
+            raise TypeError(f"sample_rate must be an int, got {type(sample_rate).__name__}")
+        if sample_rate < 1:
+            raise ValueError(f"sample_rate must be at least 1, got {sample_rate}")
 
     def _require_floating_point(self, operation_name: str) -> None:
         if not self.sample_format.is_floating_point:

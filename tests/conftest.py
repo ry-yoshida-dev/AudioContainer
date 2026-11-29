@@ -48,7 +48,7 @@ def build(samples: NumpySamples, sample_rate: int, backend: Backend) -> Containe
     Container
         The container.
     """
-    container = NumpyAudioContainer(samples=samples, sample_rate=sample_rate)
+    container: NumpyAudioContainer = NumpyAudioContainer(samples=samples, sample_rate=sample_rate)
     match backend:
         case Backend.NUMPY:
             return container
@@ -87,5 +87,7 @@ def stereo_ramp(sample_count: int) -> NDArray[np.float32]:
     NDArray[np.float32]
         Channel 0 rises from 0 and channel 1 is its negation.
     """
-    ramp = np.arange(sample_count, dtype=np.float32) / np.float32(max(sample_count, 1))
+    ramp: NDArray[np.float32] = np.arange(sample_count, dtype=np.float32) / np.float32(
+        max(sample_count, 1)
+    )
     return np.stack([ramp, -ramp])

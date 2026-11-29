@@ -6,6 +6,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ..container import AudioContainer
+from ..errors import UnsupportedSampleTypeError
 from ..padding_mode import PaddingMode
 from ..resampling import PolyphaseResampler
 from ..sample_format import SampleFormat
@@ -28,6 +29,32 @@ class NumpyAudioContainer(AudioContainer[NumpySamples]):
     sample_rate : int
         Samples per second per channel.
     """
+
+    @override
+    def __post_init__(self) -> None:
+        """
+        Validate the array type, the sample rate and the samples.
+
+        Raises
+        ------
+        UnsupportedSampleTypeError
+            If `samples` is not exactly a NumPy array, such as an `np.matrix`
+            or a masked array, whose indexing and reductions differ.
+        TypeError
+            If `sample_rate` is not an `int`.
+        ValueError
+            If `sample_rate` is not positive.
+        AudioShapeError
+            If `samples` is not 2-D or has no channels.
+        UnsupportedSampleFormatError
+            If no `SampleFormat` has the data type of `samples`.
+        """
+        if type(self.samples) is not np.ndarray:
+            raise UnsupportedSampleTypeError(
+                f"samples must be a NumPy array, got {type(self.samples).__name__}; "
+                + "convert it with np.asarray first"
+            )
+        super().__post_init__()
 
     @property
     @override
@@ -121,30 +148,32 @@ class NumpyAudioContainer(AudioContainer[NumpySamples]):
     @override
     def _quantize(self, sample_format: SampleFormat, full_scale: int) -> NumpySamples:
         # Clipping before scaling keeps every value within int64.
-        clipped = np.clip(self.samples, -1.0, 1.0)
-        scaled = np.rint(clipped * full_scale).astype(np.int64)
+        clipped: NumpySamples = np.clip(self.samples, -1.0, 1.0)
+        scaled: NDArray[np.int64] = np.rint(clipped * full_scale).astype(np.int64)
         return self._saturate(np.clip(scaled, -full_scale, full_scale), sample_format)
 
     @override
     def _requantize(
         self, sample_format: SampleFormat, multiplier: int, divisor: int
     ) -> NumpySamples:
-        scaled = self._divide_rounding_half_to_even(
+        scaled: NDArray[np.int64] = self._divide_rounding_half_to_even(
             self.samples.astype(np.int64) * multiplier, divisor
         )
         return self._saturate(scaled, sample_format)
 
     @staticmethod
     def _saturate(samples: NDArray[np.int64], sample_format: SampleFormat) -> NumpySamples:
-        saturated = np.clip(samples, sample_format.integer_minimum, sample_format.integer_maximum)
+        saturated: NDArray[np.int64] = np.clip(
+            samples, sample_format.integer_minimum, sample_format.integer_maximum
+        )
         return saturated.astype(sample_format.numpy_dtype)
 
     @staticmethod
     def _divide_rounding_half_to_even(
         dividend: NDArray[np.int64], divisor: int
     ) -> NDArray[np.int64]:
-        quotient = dividend // divisor
-        doubled_remainder = 2 * (dividend - quotient * divisor)
+        quotient: NDArray[np.int64] = dividend // divisor
+        doubled_remainder: NDArray[np.int64] = 2 * (dividend - quotient * divisor)
         is_rounded_up: NDArray[np.bool] = (doubled_remainder > divisor) | (
             (doubled_remainder == divisor) & (quotient % 2 == 1)
         )
@@ -162,14 +191,17 @@ class NumpyAudioContainer(AudioContainer[NumpySamples]):
         mode: PaddingMode,
         constant_value: float,
     ) -> NumpySamples:
-        widths = ((0, 0), (leading_sample_count, trailing_sample_count))
+        widths: tuple[tuple[int, int], tuple[int, int]] = (
+            (0, 0),
+            (leading_sample_count, trailing_sample_count),
+        )
         if mode is PaddingMode.CONSTANT:
             return np.pad(self.samples, widths, constant_values=constant_value)
         return np.pad(self.samples, widths, mode=mode.value)
 
     @override
     def _mix_channels(self, weights: list[float]) -> NumpySamples:
-        gains = np.asarray(weights, dtype=self.samples.dtype)[:, np.newaxis]
+        gains: NumpySamples = np.asarray(weights, dtype=self.samples.dtype)[:, np.newaxis]
         mixed: NumpySamples = (self.samples * gains).sum(axis=0, keepdims=True)
         return mixed
 

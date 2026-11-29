@@ -1,5 +1,6 @@
 """In-memory waveform containers over NumPy arrays and torch tensors."""
 
+from importlib.util import find_spec
 from typing import TYPE_CHECKING
 
 from .container import AudioContainer
@@ -80,7 +81,6 @@ __all__ = [
     "SampleLayout",
     "SampleOverflowError",
     "SampleRangeError",
-    "TensorAudioContainer",
     "TensorContainerRegistration",
     "TensorSamples",
     "TimeRounding",
@@ -89,3 +89,7 @@ __all__ = [
     "Window",
     "WindowFunction",
 ]
+# A star import resolves every name in `__all__`, so the lazy container is listed only when
+# torch can be imported.
+if find_spec("torch") is not None:
+    __all__ += ["TensorAudioContainer"]

@@ -16,7 +16,9 @@ are converted only on request through `SampleLayout`, and `AudioContainerFactory
 container for a raw array or tensor.
 
 Containers convert between NumPy and torch, and offer the operations below. Every operation
-returns a new container and behaves identically on both containers.
+returns a new container and behaves identically on both containers. On `TensorAudioContainer`,
+`resample` filters on the CPU and returns a tensor detached from autograd; every other operation
+stays on the tensor's device.
 
 | Operation | Configurable through |
 |-----------|----------------------|

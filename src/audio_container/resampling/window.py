@@ -31,7 +31,7 @@ class Window:
             If the function needs a parameter and none is given, takes none
             and one is given, or the parameter is not finite.
         """
-        parameter_name = self.function.parameter_name
+        parameter_name: str | None = self.function.parameter_name
         if parameter_name is None:
             if self.parameter is not None:
                 raise ValueError(f"The {self.function.name} window takes no parameter")

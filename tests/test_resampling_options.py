@@ -3,9 +3,11 @@ from typing import Literal, cast
 import numpy as np
 import pytest
 import scipy.signal
+from numpy.typing import NDArray
 
 from audio_container import (
     BoundaryExtension,
+    NumpySamples,
     PolyphaseResampler,
     SampleFormat,
     UnsupportedSampleFormatError,
@@ -13,7 +15,7 @@ from audio_container import (
     WindowFunction,
 )
 
-from .conftest import Backend, build, samples_of
+from .conftest import Backend, Container, build, samples_of
 
 
 def noise(sample_count: int) -> np.ndarray[tuple[int, int], np.dtype[np.float64]]:
@@ -27,19 +29,23 @@ def scipy_resample_with_extension(
     extension: BoundaryExtension,
 ) -> np.ndarray[tuple[int, int], np.dtype[np.float64]]:
     # scipy-stubs lags the runtime, which also takes smooth, antisymmetric, antireflect.
-    padtype = cast(Literal["constant"], extension.value)
+    padtype: Literal["constant"] = cast(Literal["constant"], extension.value)
     return scipy.signal.resample_poly(samples, up, down, axis=1, padtype=padtype)
 
 
 @pytest.mark.parametrize("function", list(WindowFunction))
 def test_every_window_matches_scipy(backend: Backend, function: WindowFunction) -> None:
-    parameter = {"beta": 8.6, "standard_deviation": 7.0, "alpha": 0.5}.get(
+    parameter: float = {"beta": 8.6, "standard_deviation": 7.0, "alpha": 0.5}.get(
         function.parameter_name or "", 3.0 if function is WindowFunction.DPSS else 80.0
     )
-    window = Window(function, None if function.parameter_name is None else parameter)
-    samples = noise(200)
-    resampled = build(samples, 48000, backend).resample(32000, PolyphaseResampler(window=window))
-    expected = scipy.signal.resample_poly(samples, 2, 3, axis=1, window=window.to_scipy())
+    window: Window = Window(function, None if function.parameter_name is None else parameter)
+    samples: NDArray[np.float64] = noise(200)
+    resampled: Container = build(samples, 48000, backend).resample(
+        32000, PolyphaseResampler(window=window)
+    )
+    expected: NDArray[np.float64] = scipy.signal.resample_poly(
+        samples, 2, 3, axis=1, window=window.to_scipy()
+    )
     np.testing.assert_allclose(samples_of(resampled), expected, atol=1e-12)
 
 
@@ -47,10 +53,10 @@ def test_every_window_matches_scipy(backend: Backend, function: WindowFunction) 
 def test_every_boundary_extension_matches_scipy(
     backend: Backend, extension: BoundaryExtension
 ) -> None:
-    samples = noise(200) + 0.5
-    resampler = PolyphaseResampler(boundary_extension=extension)
-    resampled = build(samples, 16000, backend).resample(24000, resampler)
-    expected = scipy_resample_with_extension(samples, 3, 2, extension)
+    samples: NDArray[np.float64] = noise(200) + 0.5
+    resampler: PolyphaseResampler = PolyphaseResampler(boundary_extension=extension)
+    resampled: Container = build(samples, 16000, backend).resample(24000, resampler)
+    expected: NDArray[np.float64] = scipy_resample_with_extension(samples, 3, 2, extension)
     np.testing.assert_allclose(samples_of(resampled), expected, atol=1e-12)
 
 
@@ -61,54 +67,56 @@ def test_every_boundary_extension_matches_scipy(
 def test_extensions_missing_from_stubs_reach_scipy(
     backend: Backend, extension: BoundaryExtension
 ) -> None:
-    samples = noise(200) + 0.5
-    container = build(samples, 16000, backend)
-    resampled = samples_of(
+    samples: NDArray[np.float64] = noise(200) + 0.5
+    container: Container = build(samples, 16000, backend)
+    resampled: NumpySamples = samples_of(
         container.resample(24000, PolyphaseResampler(boundary_extension=extension))
     )
-    expected = scipy_resample_with_extension(samples, 3, 2, extension)
+    expected: NDArray[np.float64] = scipy_resample_with_extension(samples, 3, 2, extension)
     np.testing.assert_allclose(resampled, expected, atol=1e-12)
     # The edges differ from the default zero extension, so the mode is not silently ignored.
     assert np.abs(resampled - samples_of(container.resample(24000))).max() > 1e-2
 
 
 def test_default_matches_scipy_default(backend: Backend) -> None:
-    samples = noise(300)
-    resampled = build(samples, 44100, backend).resample(16000)
-    expected = scipy.signal.resample_poly(samples, 160, 441, axis=1)
+    samples: NDArray[np.float64] = noise(300)
+    resampled: Container = build(samples, 44100, backend).resample(16000)
+    expected: NDArray[np.float64] = scipy.signal.resample_poly(samples, 160, 441, axis=1)
     np.testing.assert_allclose(samples_of(resampled), expected, atol=1e-12)
 
 
 def test_constant_value(backend: Backend) -> None:
-    samples = np.ones((1, 100))
-    resampler = PolyphaseResampler(constant_value=1.0)
-    resampled = samples_of(build(samples, 8000, backend).resample(16000, resampler))
+    samples: NDArray[np.float64] = np.ones((1, 100))
+    resampler: PolyphaseResampler = PolyphaseResampler(constant_value=1.0)
+    resampled: NumpySamples = samples_of(build(samples, 8000, backend).resample(16000, resampler))
     np.testing.assert_allclose(resampled, 1.0, atol=1e-3)
-    silent_edges = samples_of(build(samples, 8000, backend).resample(16000))
+    silent_edges: NumpySamples = samples_of(build(samples, 8000, backend).resample(16000))
     assert np.abs(silent_edges - 1.0).max() > 1e-2
 
 
 def test_filter_coefficients(backend: Backend) -> None:
-    coefficients = scipy.signal.firwin(41, 1 / 3, window="hann")
-    samples = noise(150)
-    resampled = build(samples, 48000, backend).resample(
+    coefficients: NDArray[np.float64] = scipy.signal.firwin(41, 1 / 3, window="hann")
+    samples: NDArray[np.float64] = noise(150)
+    resampled: Container = build(samples, 48000, backend).resample(
         32000, PolyphaseResampler(window=coefficients)
     )
-    expected = scipy.signal.resample_poly(samples, 2, 3, axis=1, window=coefficients)
+    expected: NDArray[np.float64] = scipy.signal.resample_poly(
+        samples, 2, 3, axis=1, window=coefficients
+    )
     np.testing.assert_allclose(samples_of(resampled), expected, atol=1e-12)
 
 
 def test_filter_coefficients_keep_float32(backend: Backend) -> None:
-    coefficients = scipy.signal.firwin(41, 1 / 3, window="hann")
-    container = build(noise(150).astype(np.float32), 48000, backend)
-    resampled = container.resample(32000, PolyphaseResampler(window=coefficients))
+    coefficients: NDArray[np.float64] = scipy.signal.firwin(41, 1 / 3, window="hann")
+    container: Container = build(noise(150).astype(np.float32), 48000, backend)
+    resampled: Container = container.resample(32000, PolyphaseResampler(window=coefficients))
     assert resampled.sample_format is SampleFormat.FLOAT32
 
 
 def test_window_changes_result(backend: Backend) -> None:
-    samples = noise(200)
-    container = build(samples, 48000, backend)
-    boxcar = PolyphaseResampler(window=Window(WindowFunction.BOXCAR))
+    samples: NDArray[np.float64] = noise(200)
+    container: Container = build(samples, 48000, backend)
+    boxcar: PolyphaseResampler = PolyphaseResampler(window=Window(WindowFunction.BOXCAR))
     assert not np.allclose(
         samples_of(container.resample(16000)), samples_of(container.resample(16000, boxcar))
     )

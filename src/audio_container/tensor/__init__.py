@@ -40,4 +40,8 @@ def __getattr__(name: str) -> object:
     return TensorAudioContainer
 
 
-__all__ = ["TensorAudioContainer", "TensorContainerRegistration"]
+__all__ = ["TensorContainerRegistration"]
+# A star import resolves every name in `__all__`, so the lazy container is listed only when
+# torch can be imported.
+if find_spec("torch") is not None:
+    __all__ += ["TensorAudioContainer"]

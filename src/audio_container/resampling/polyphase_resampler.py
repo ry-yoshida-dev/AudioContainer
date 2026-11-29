@@ -123,8 +123,10 @@ class PolyphaseResampler:
     def _filter[FloatT: (np.float32, np.float64)](
         self, samples: NDArray[FloatT], up: int, down: int
     ) -> NDArray[FloatT]:
-        window = self.window if isinstance(self.window, np.ndarray) else self.window.to_scipy()
-        filtered = resample_poly(
+        window: NDArray[np.float64] | str | tuple[str, float] = (
+            self.window if isinstance(self.window, np.ndarray) else self.window.to_scipy()
+        )
+        filtered: NDArray[np.float32 | np.float64] = resample_poly(
             samples,
             up,
             down,

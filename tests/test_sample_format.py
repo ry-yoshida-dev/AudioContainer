@@ -29,7 +29,7 @@ def test_format_properties(
 
 @pytest.mark.parametrize("sample_format", [SampleFormat.INT16, SampleFormat.INT32])
 def test_integer_bounds(sample_format: SampleFormat) -> None:
-    information = np.iinfo(sample_format.value)
+    information: np.iinfo[np.int16 | np.int32] = np.iinfo(sample_format.value)
     assert sample_format.integer_minimum == information.min
     assert sample_format.integer_maximum == information.max
 
@@ -37,7 +37,7 @@ def test_integer_bounds(sample_format: SampleFormat) -> None:
 @pytest.mark.parametrize("sample_format", [SampleFormat.FLOAT32, SampleFormat.FLOAT64])
 def test_integer_bounds_of_floats(sample_format: SampleFormat) -> None:
     with pytest.raises(UnsupportedSampleFormatError):
-        _ = sample_format.integer_minimum
+        _: int = sample_format.integer_minimum
     with pytest.raises(UnsupportedSampleFormatError):
         _ = sample_format.integer_maximum
 
@@ -50,7 +50,7 @@ def test_floating_point_maximum(sample_format: SampleFormat) -> None:
 @pytest.mark.parametrize("sample_format", [SampleFormat.INT16, SampleFormat.INT32])
 def test_floating_point_maximum_of_integers(sample_format: SampleFormat) -> None:
     with pytest.raises(UnsupportedSampleFormatError):
-        _ = sample_format.floating_point_maximum
+        _: float = sample_format.floating_point_maximum
 
 
 @pytest.mark.parametrize(
@@ -71,6 +71,12 @@ def test_full_scale(scaling: IntegerScaling, sample_format: SampleFormat, full_s
 @pytest.mark.parametrize("sample_format", list(SampleFormat))
 def test_numpy_dtype_round_trip(sample_format: SampleFormat) -> None:
     assert SampleFormat.from_numpy_dtype(sample_format.numpy_dtype) is sample_format
+
+
+@pytest.mark.parametrize("sample_format", list(SampleFormat))
+def test_numpy_dtype_ignores_byte_order(sample_format: SampleFormat) -> None:
+    swapped: np.dtype[np.generic] = sample_format.numpy_dtype.newbyteorder("S")
+    assert SampleFormat.from_numpy_dtype(swapped) is sample_format
 
 
 @pytest.mark.parametrize("dtype", [np.uint8, np.int8, np.int64, np.float16, np.complex64])
