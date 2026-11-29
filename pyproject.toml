@@ -1,0 +1,86 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "audio-container"
+version = "0.0.1"
+authors = [
+  { name = "Ryuto Yoshida" },
+]
+description = "In-memory waveform containers over NumPy arrays and torch tensors."
+readme = "README.md"
+requires-python = ">=3.12"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Typing :: Typed",
+]
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.13",
+]
+
+[project.optional-dependencies]
+torch = [
+    "torch>=2.8",
+]
+
+[project.urls]
+Homepage = "https://github.com/ry-yoshida-dev/AudioContainer"
+"Bug Tracker" = "https://github.com/ry-yoshida-dev/AudioContainer/issues"
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.40.2",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.3",
+    "scipy-stubs>=1.18.1.1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+audio_container = ["py.typed"]
+
+[tool.mypy]
+files = ["src", "tests"]
+strict = true
+python_version = "3.12"
+
+[tool.basedpyright]
+pythonVersion = "3.12"
+include = ["src", "tests"]
+typeCheckingMode = "strict"
+reportMissingTypeStubs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["error"]
+
+[tool.uv]
+exclude-newer = "7 days"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "D", "ANN", "ISC001", "ISC002", "PGH003"]
+# Only public classes, methods, and functions need docstrings, and multi-line ones are the local style.
+ignore = ["D100", "D104", "D105", "D107", "D200", "D203", "D212", "D213"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D100", "D101", "D102", "D103", "D104"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+    "audio_container.resampling.PolyphaseResampler",
+    "audio_container.sample_conversion.SampleConversionOptions",
+]
